@@ -18,17 +18,17 @@ export function Navbar() {
         </Link>
 
         <div className="hidden items-center gap-7 text-sm text-zinc-400 md:flex">
-          <a className="hover:text-white" href="/explore">Explore Squads</a>
-          <a className="hover:text-white" href="/explore">Solo Talent</a>
-          <a className="hover:text-white" href="/explore">Open Gigs</a>
-          <a className="hover:text-white" href="#how-it-works">How It Works</a>
+          <Link className="hover:text-white" href="/explore">Explore Squads</Link>
+          <Link className="hover:text-white" href="/explore?tab=solo">Solo Talent</Link>
+          <Link className="hover:text-white" href="/explore?tab=gigs">Open Gigs</Link>
+          <Link className="hover:text-white" href="/#how-it-works">How It Works</Link>
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          <a href="/interview" className="rounded-lg px-4 py-2.5 text-sm font-medium hover:bg-white/5">Start AI Interview</a>
-          <a href="/explore" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(79,70,229,.28)] hover:bg-indigo-500">
+          <Link href="/interview" className="rounded-lg px-4 py-2.5 text-sm font-medium hover:bg-white/5">Start AI Interview</Link>
+          <Link href="/explore" className="rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(79,70,229,.28)] hover:bg-indigo-500">
             Hire a Squad
-          </a>
+          </Link>
         </div>
 
         <button className="text-zinc-300 md:hidden" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
@@ -38,12 +38,12 @@ export function Navbar() {
       {open && (
         <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-root)] px-5 py-5 md:hidden">
           <div className="flex flex-col gap-4 text-sm text-zinc-300">
-            <a href="/explore">Explore Squads</a>
-            <a href="/explore">Solo Talent</a>
-            <a href="/explore">Open Gigs</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="/interview" className="rounded-lg border border-[var(--border-subtle)] py-3 text-center">Start AI Interview</a>
-            <a href="/explore" className="rounded-lg bg-[var(--accent-primary)] py-3 text-center font-semibold">Hire a Squad</a>
+            <Link href="/explore">Explore Squads</Link>
+            <Link href="/explore?tab=solo">Solo Talent</Link>
+            <Link href="/explore?tab=gigs">Open Gigs</Link>
+            <Link href="/#how-it-works">How It Works</Link>
+            <Link href="/interview" className="rounded-lg border border-[var(--border-subtle)] py-3 text-center">Start AI Interview</Link>
+            <Link href="/explore" className="rounded-lg bg-[var(--accent-primary)] py-3 text-center font-semibold">Hire a Squad</Link>
           </div>
         </div>
       )}

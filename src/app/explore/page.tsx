@@ -28,8 +28,11 @@ type Tab = "pods" | "solo" | "gigs";
 function ExploreContent() {
   const params = useSearchParams();
   const initialQuery = params.get("q") ?? "";
+  const tabParam = params.get("tab");
   const [tab, setTab] = useState<Tab>(
-    /\b(solo|builder)\b/i.test(initialQuery)
+    tabParam === "solo" || tabParam === "gigs"
+      ? tabParam
+      : /\b(solo|builder)\b/i.test(initialQuery)
       ? "solo"
       : /\b(gig|apply)\b/i.test(initialQuery)
         ? "gigs"
