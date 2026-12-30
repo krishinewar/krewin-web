@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -14,7 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
-import { openGigs, soloBuilders, squads } from "@/lib/data";
+import { openGigs, soloBuilders } from "@/lib/data";
+import { createClient } from "@/lib/supabase/client";
 
 const formatInr = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -24,6 +25,13 @@ const formatInr = (amount: number) =>
   }).format(amount);
 
 type Tab = "pods" | "solo" | "gigs";
+type SquadRow = {
+  name: string;
+  slug: string;
+  invite_code: string;
+  created_at?: string;
+};
+type VerifiedSquad = SquadRow & { overall: number; verified: boolean };
 
 function ExploreContent() {
   const params = useSearchParams();
@@ -44,23 +52,51 @@ function ExploreContent() {
   const [minimumScore, setMinimumScore] = useState(0);
   const [availability, setAvailability] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [databaseSquads, setDatabaseSquads] = useState<VerifiedSquad[]>([]);
+  const [loadingSquads, setLoadingSquads] = useState(true);
+  const [squadsError, setSquadsError] = useState("");
+
+  useEffect(() => {
+    const loadSquads = async () => {
+      const supabase = createClient();
+      const [{ data: squadRows, error: squadError }, { data: evaluationRows, error: evaluationError }] =
+        await Promise.all([
+          supabase.from("squads").select("name, slug, invite_code, created_at").order("created_at", { ascending: false }),
+          supabase.from("interview_evaluations").select("squad_code, overall, verified").eq("verified", true),
+        ]);
+
+      if (squadError) {
+        setSquadsError(squadError.message);
+        setLoadingSquads(false);
+        return;
+      }
+
+      const evaluations = new Map(
+        (evaluationRows ?? []).map((row) => [row.squad_code, row]),
+      );
+      setDatabaseSquads((squadRows ?? []).map((squad) => {
+        const evaluation = evaluations.get(squad.invite_code);
+        return {
+          ...squad,
+          overall: evaluation?.overall ?? 0,
+          verified: evaluation?.verified ?? false,
+        };
+      }));
+      if (evaluationError) setSquadsError(evaluationError.message);
+      setLoadingSquads(false);
+    };
+    void loadSquads();
+  }, []);
 
   const roleOptions = ["Full-Stack", "Backend", "Frontend", "AI / ML", "UI / UX", "DevOps", "Flutter"];
 
   const filteredSquads = useMemo(() => {
     const searchText = query.toLowerCase();
-    const budgetMatch = searchText.match(/(?:₹|rs\.?|inr)\s*(\d[\d,]*)/);
-    const effectiveBudget = budgetMatch
-      ? Number(budgetMatch[1].replaceAll(",", ""))
-      : budget;
-
-    return squads.filter((squad) => {
+    return databaseSquads.filter((squad) => {
       const searchable = [
         squad.name,
-        squad.tagline,
-        ...squad.stack,
-        ...squad.members.map((member) => member.role),
-        ...squad.proof,
+        squad.slug,
+        squad.invite_code,
       ].join(" ").toLowerCase();
       const keyTerms = searchText
         .replace(/(?:₹|rs\.?|inr)\s*\d[\d,]*/gi, "")
@@ -68,20 +104,13 @@ function ExploreContent() {
         .filter((term) => term.length > 2 && !["need", "team", "build", "with", "under", "weeks", "week", "person"].includes(term))
         .map((term) => term.replace(/[₹,]/g, ""));
       const matchesSearch = keyTerms.length === 0 || keyTerms.some((term) => searchable.includes(term));
-      const matchesBudget = squad.sprintPrice <= effectiveBudget;
-      const matchesRoles =
-        roles.length === 0 ||
-        roles.every((role) =>
-          squad.members.some((member) =>
-            member.role.toLowerCase().includes(role.toLowerCase().replace(" / ", "/").replace(" ", "")),
-          ),
-        );
-      const matchesScore = squad.synergy >= minimumScore;
-      const matchesAvailability =
-        availability.length === 0 || availability.includes(squad.availability);
+      const matchesBudget = true;
+      const matchesRoles = roles.length === 0;
+      const matchesScore = squad.overall >= minimumScore;
+      const matchesAvailability = availability.length === 0;
       return matchesSearch && matchesBudget && matchesRoles && matchesScore && matchesAvailability;
     });
-  }, [availability, budget, minimumScore, query, roles]);
+  }, [availability, databaseSquads, minimumScore, query, roles]);
 
   const toggleRole = (role: string) =>
     setRoles((current) => current.includes(role) ? current.filter((item) => item !== role) : [...current, role]);
@@ -210,35 +239,35 @@ function ExploreContent() {
           <section>
             <div className="mb-5 flex items-center justify-between">
               <p className="text-xs text-zinc-500">
-                {tab === "pods" ? `${filteredSquads.length} verified squads` : tab === "solo" ? `${soloBuilders.length} verified builders` : `${openGigs.length} open gigs`}
+                {tab === "pods" ? `${filteredSquads.length} live squads` : tab === "solo" ? `${soloBuilders.length} verified builders` : `${openGigs.length} open gigs`}
               </p>
               <button className="flex items-center gap-1 text-xs text-zinc-400">Best match <ChevronDown size={13} /></button>
             </div>
 
             {tab === "pods" && (
+              loadingSquads ? (
+                <div className="grid gap-4 md:grid-cols-2">{[1, 2, 3, 4].map((item) => <div key={item} className="h-52 animate-pulse rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]" />)}</div>
+              ) : squadsError ? (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-300">Unable to load squads: {squadsError}</div>
+              ) : filteredSquads.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-16 text-center"><Users className="mx-auto text-zinc-600" /><h3 className="mt-3 font-semibold">No squads found</h3><p className="mt-2 text-xs text-zinc-500">New squads will appear here as soon as they are created.</p></div>
+              ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {filteredSquads.map((squad) => (
                   <Link key={squad.slug} href={`/pods/${squad.slug}`} className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 hover:border-zinc-600">
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="flex items-center gap-2"><h2 className="font-semibold">{squad.name}</h2><BadgeCheck size={15} className="text-[var(--accent-emerald)]" /></div>
-                        <p className="mt-1 text-xs text-zinc-500">{squad.location}</p>
+                        <div className="flex items-center gap-2"><h2 className="font-semibold">{squad.name}</h2>{squad.verified && <BadgeCheck size={15} className="text-emerald-400" />}</div>
+                        <p className="mt-1 font-mono text-xs text-zinc-500">{squad.invite_code}</p>
                       </div>
-                      <span className="mono rounded-md bg-emerald-400/10 px-2 py-1 text-xs text-emerald-400">{squad.synergy}/100</span>
+                      <span className={`mono rounded-md px-2 py-1 text-xs ${squad.verified ? "bg-emerald-400/10 text-emerald-400" : "bg-zinc-500/10 text-zinc-400"}`}>{squad.verified ? `${squad.overall}/100` : "Unverified"}</span>
                     </div>
-                    <div className="mt-5 flex -space-x-2">
-                      {squad.members.map((member) => <span key={member.name} title={`${member.name} · ${member.role}`} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--bg-card)] bg-zinc-800 text-[10px]">{member.initials}</span>)}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-1.5">{squad.members.map((member) => <span key={member.name} className="rounded-md bg-white/[0.04] px-2 py-1 text-[10px] text-zinc-500">{member.role}</span>)}</div>
-                    <p className="mt-4 min-h-10 text-sm leading-5 text-zinc-300">{squad.tagline}</p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">{squad.proof.map((proof) => <span key={proof} className="rounded-full border border-emerald-500/15 bg-emerald-500/5 px-2 py-1 text-[10px] text-emerald-400">{proof}</span>)}</div>
-                    <div className="mt-6 flex items-end justify-between border-t border-[var(--border-subtle)] pt-4">
-                      <div><span className="mono text-lg font-semibold">{formatInr(squad.sprintPrice)}</span><div className="text-[11px] text-zinc-500">/ {squad.duration} sprint</div></div>
-                      <span className="text-xs font-semibold text-indigo-300">View squad →</span>
-                    </div>
+                    <p className="mt-5 text-sm text-zinc-300">{squad.verified ? "Emerald Verified squad" : "New squad awaiting verification"}</p>
+                    <div className="mt-6 flex items-center justify-between border-t border-[var(--border-subtle)] pt-4"><span className="text-xs text-zinc-500">{squad.created_at ? `Created ${new Date(squad.created_at).toLocaleDateString("en-IN")}` : "Live squad"}</span><span className="text-xs font-semibold text-indigo-300">View squad →</span></div>
                   </Link>
                 ))}
               </div>
+              )
             )}
 
             {tab === "solo" && (

@@ -15,6 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "KrewIN — Hire AI-Vetted Builders & Ready-Made Teams",
   description: "Hire AI-vetted Indian builders or deploy a ready-made engineering squad in INR.",
+  icons: { icon: "/icon.svg" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

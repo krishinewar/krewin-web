@@ -18,6 +18,19 @@ import { createClient } from "@/lib/supabase/client";
 
 type Step = "setup" | "live" | "result";
 type Mode = "solo" | "squad";
+type Evaluation = {
+  technicalDepth: number;
+  problemSolving: number;
+  codeQuality: number;
+  communication: number;
+  squadSynergy: number;
+  overall: number;
+  status: "verified" | "needs_more_signal";
+  verified: boolean;
+  summary: string;
+  feedback: string[];
+  source: "llm" | "static-analysis";
+};
 
 const interviewQuestions = [
   "Walk me through the architecture of your most recent GitHub repository.",
@@ -43,6 +56,10 @@ export default function InterviewPage() {
   const [role, setRole] = useState("Next.js + Supabase");
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [micError, setMicError] = useState("");
+  const [checkingCamera, setCheckingCamera] = useState(false);
+  const [checkingMic, setCheckingMic] = useState(false);
   const [seconds, setSeconds] = useState(20 * 60);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [language, setLanguage] = useState("TypeScript");
@@ -52,10 +69,38 @@ export default function InterviewPage() {
   const [squadName, setSquadName] = useState("");
   const [squadLookupError, setSquadLookupError] = useState("");
   const [lookingUpSquad, setLookingUpSquad] = useState(false);
-  const hardwareChecks = [
-    { label: "Camera", ready: cameraReady, setReady: setCameraReady, Icon: Camera },
-    { label: "Microphone", ready: micReady, setReady: setMicReady, Icon: Mic },
-  ];
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [evaluationError, setEvaluationError] = useState("");
+  const [evaluating, setEvaluating] = useState(false);
+  const checkCamera = async () => {
+    setCheckingCamera(true);
+    setCameraError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setCameraReady(true);
+    } catch {
+      setCameraReady(false);
+      setCameraError("Camera permission was denied or unavailable.");
+    } finally {
+      setCheckingCamera(false);
+    }
+  };
+
+  const checkMicrophone = async () => {
+    setCheckingMic(true);
+    setMicError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setMicReady(true);
+    } catch {
+      setMicReady(false);
+      setMicError("Microphone permission was denied or unavailable.");
+    } finally {
+      setCheckingMic(false);
+    }
+  };
 
   const questions = useMemo(
     () => mode === "squad"
@@ -70,7 +115,6 @@ export default function InterviewPage() {
       setSeconds((current) => {
         if (current <= 1) {
           window.clearInterval(timer);
-          setStep("result");
           return 0;
         }
         return current - 1;
@@ -94,9 +138,37 @@ export default function InterviewPage() {
     setStep("live");
   };
 
-  const finishInterview = () => {
-    setSubmitted(true);
-    setStep("result");
+  const finishInterview = async () => {
+    setEvaluating(true);
+    setEvaluationError("");
+
+    try {
+      const response = await fetch("/api/interview/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code,
+          language,
+          stack: role,
+          squadCode: mode === "squad" ? squadCode.trim().toUpperCase() : "",
+          githubHandle: github,
+          scratchpad: code,
+        }),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || result.error || "Evaluation failed");
+      }
+
+      setEvaluation(result);
+      setSubmitted(true);
+      setStep("result");
+    } catch (error) {
+      setEvaluationError(error instanceof Error ? error.message : "Evaluation failed");
+    } finally {
+      setEvaluating(false);
+    }
   };
 
   const changeLanguage = (value: string) => {
@@ -202,16 +274,22 @@ export default function InterviewPage() {
               <h2 className="font-semibold">Hardware readiness</h2>
               <p className="mt-1 text-xs text-zinc-500">Confirm your camera and microphone.</p>
               <div className="mt-6 space-y-3">
-                {hardwareChecks.map(({ label, ready, setReady, Icon }) => (
-                  <button key={label} onClick={() => setReady(!ready)} className="flex w-full items-center justify-between rounded-lg border border-[var(--border-subtle)] p-3">
-                    <span className="flex items-center gap-3 text-sm"><Icon size={17} className="text-zinc-500" />{label}</span>
-                    <span className={`text-xs ${ready ? "text-emerald-400" : "text-zinc-600"}`}>{ready ? "Ready" : "Check"}</span>
-                  </button>
+                {[
+                  { label: "Camera", ready: cameraReady, checking: checkingCamera, error: cameraError, check: checkCamera, Icon: Camera },
+                  { label: "Microphone", ready: micReady, checking: checkingMic, error: micError, check: checkMicrophone, Icon: Mic },
+                ].map(({ label, ready, checking, error, check, Icon }) => (
+                  <div key={label}>
+                    <button onClick={check} disabled={checking} className="flex w-full items-center justify-between rounded-lg border border-[var(--border-subtle)] p-3 disabled:opacity-50">
+                      <span className="flex items-center gap-3 text-sm"><Icon size={17} className="text-zinc-500" />{label}</span>
+                      <span className={`text-xs ${ready ? "text-emerald-400" : "text-zinc-600"}`}>{checking ? "Checking..." : ready ? "Ready" : "Check"}</span>
+                    </button>
+                    {error && <p className="mt-2 text-[11px] text-rose-400">{error}</p>}
+                  </div>
                 ))}
               </div>
               <div className="mt-5 rounded-lg bg-indigo-500/10 p-3 text-xs leading-5 text-indigo-200">20 minutes · adaptive GitHub questions · up to 3 retakes</div>
               <button onClick={beginInterview} disabled={!cameraReady || !micReady} className="mt-5 w-full rounded-lg bg-[var(--accent-primary)] py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">Begin interview <Play className="inline ml-1" size={14} /></button>
-              <p className="mt-3 text-center text-[10px] text-zinc-600">Readiness checks are simulated.</p>
+              <p className="mt-3 text-center text-[10px] text-zinc-600">Permissions are checked using your browser device settings.</p>
             </aside>
           </div>
         )}
@@ -247,38 +325,44 @@ export default function InterviewPage() {
               <textarea value={code} onChange={(event) => setCode(event.target.value)} spellCheck={false} className="mt-5 h-[430px] w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[#08080a] p-4 font-mono text-sm leading-6 text-zinc-300 outline-none focus:border-indigo-500" aria-label="Code scratchpad" />
               <div className="mt-4 flex items-center justify-between">
                 <span className="text-[11px] text-zinc-600">Changes are kept only for this interview.</span>
-                <button onClick={finishInterview} className="rounded-lg bg-[var(--accent-primary)] px-5 py-3 text-sm font-semibold">Finish &amp; Score Interview</button>
+                <button onClick={finishInterview} disabled={evaluating} className="rounded-lg bg-[var(--accent-primary)] px-5 py-3 text-sm font-semibold disabled:opacity-50">{evaluating ? "Evaluating..." : "Finish &amp; Score Interview"}</button>
               </div>
+              {evaluationError && <p className="mt-3 text-xs text-rose-400">{evaluationError}</p>}
             </section>
           </div>
         )}
 
-        {step === "result" && (
+        {step === "result" && evaluation && (
           <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 sm:p-8">
               <div className="flex items-start justify-between">
-                <div><p className="text-xs text-zinc-500">AI evaluation complete</p><h2 className="mt-2 text-2xl font-semibold">Strong, production-ready signals</h2></div>
-                <span className="flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-400"><BadgeCheck size={15} /> Verified</span>
+                <div><p className="text-xs text-zinc-500">{evaluation.source === "llm" ? "LLM evaluation complete" : "Static analysis complete"}</p><h2 className="mt-2 text-2xl font-semibold">{evaluation.summary}</h2></div>
+                {evaluation.verified && <span className="flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-400"><BadgeCheck size={15} /> Verified</span>}
               </div>
               <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[
-                  ["Overall Score", 91],
-                  ["Technical Depth", 94],
-                  ["Problem Solving", 89],
-                  ["Code Quality", 92],
-                  ["Communication", 88],
-                  ...(mode === "squad" ? [["Squad Synergy", 96]] : []),
+                  ["Overall Score", evaluation.overall],
+                  ["Technical Depth", evaluation.technicalDepth],
+                  ["Problem Solving", evaluation.problemSolving],
+                  ["Code Quality", evaluation.codeQuality],
+                  ["Communication", evaluation.communication],
+                  ["Squad Synergy", evaluation.squadSynergy],
                 ].map(([label, score]) => (
                   <div key={String(label)} className="rounded-lg border border-[var(--border-subtle)] p-4"><div className="mono text-2xl font-semibold">{score}<span className="text-xs text-zinc-600">/100</span></div><p className="mt-1 text-xs text-zinc-500">{String(label)}</p></div>
                 ))}
               </div>
-              <div className="mt-7 rounded-lg bg-emerald-500/5 p-4 text-sm leading-6 text-zinc-300"><strong className="text-emerald-400">Unlocked: Emerald Verified Badge</strong><p className="mt-1 text-zinc-500">Your profile is now eligible for publication on the KrewIN marketplace.</p></div>
+              <div className="mt-7 space-y-2 rounded-lg border border-[var(--border-subtle)] p-4">
+                {evaluation.feedback.map((item) => <p key={item} className="text-sm leading-6 text-zinc-400">• {item}</p>)}
+              </div>
+              {evaluation.verified && evaluation.overall >= 80 && (
+                <div className="mt-7 rounded-lg bg-emerald-500/5 p-4 text-sm leading-6 text-zinc-300"><strong className="text-emerald-400">Unlocked: Emerald Verified Badge</strong><p className="mt-1 text-zinc-500">Your profile is now eligible for publication on the KrewIN marketplace.</p></div>
+              )}
               {submitted && <p className="mt-4 text-xs text-zinc-600">Your scratchpad was submitted with this evaluation.</p>}
             </section>
             <aside className="h-fit rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6">
-              <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10"><BadgeCheck size={34} className="text-emerald-400" /></span>
-              <h2 className="mt-5 text-center text-xl font-semibold">Verified &amp; ready</h2>
-              <p className="mt-2 text-center text-sm leading-6 text-zinc-500">Your AI interview score is available to verified founders.</p>
+              <span className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${evaluation.verified ? "bg-emerald-500/10" : "bg-amber-500/10"}`}><BadgeCheck size={34} className={evaluation.verified ? "text-emerald-400" : "text-amber-400"} /></span>
+              <h2 className="mt-5 text-center text-xl font-semibold">{evaluation.verified ? "Verified & ready" : evaluation.summary}</h2>
+              <p className="mt-2 text-center text-sm leading-6 text-zinc-500">{evaluation.verified ? "Your AI interview score is available to verified founders." : "Improve the submission and try again to earn verification."}</p>
               <Link href="/explore" className="mt-6 block rounded-lg bg-[var(--accent-primary)] py-3 text-center text-sm font-semibold">Explore marketplace</Link>
               <button onClick={() => setStep("setup")} className="mt-2 w-full rounded-lg border border-[var(--border-subtle)] py-3 text-sm">Retake interview</button>
             </aside>

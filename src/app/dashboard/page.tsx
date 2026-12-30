@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   Bookmark,
@@ -14,15 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
-import { squads } from "@/lib/data";
 import { createClient } from "@/lib/supabase/client";
-
-const formatInr = (amount: number) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
 
 const createSquadSlug = (name: string, suffix: number) => {
   const base = name
@@ -35,17 +27,10 @@ const createSquadSlug = (name: string, suffix: number) => {
   return `${base || "squad"}-${suffix}`;
 };
 
-type MilestoneState = "Pending" | "In Review" | "Released";
-
-const initialMilestones = [
-  { id: 1, title: "Architecture & UI", share: 25, amount: 15000, status: "Released" as MilestoneState },
-  { id: 2, title: "Core MVP & API", share: 50, amount: 30000, status: "In Review" as MilestoneState },
-  { id: 3, title: "Testing & Handoff", share: 25, amount: 15000, status: "Pending" as MilestoneState },
-];
+type SquadRow = { name: string; slug: string; invite_code: string; created_at?: string };
 
 export default function DashboardPage() {
   const [role, setRole] = useState<"founder" | "builder">("founder");
-  const [milestones, setMilestones] = useState(initialMilestones);
   const [modalOpen, setModalOpen] = useState(false);
   const [squadName, setSquadName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -53,16 +38,25 @@ export default function DashboardPage() {
   const [splits, setSplits] = useState([40, 35, 25]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
+  const [squads, setSquads] = useState<SquadRow[]>([]);
+  const [loadingSquads, setLoadingSquads] = useState(true);
+  const [squadsError, setSquadsError] = useState("");
 
   const splitTotal = useMemo(() => splits.reduce((total, split) => total + split, 0), [splits]);
 
-  const releaseMilestone = (id: number) => {
-    setMilestones((current) =>
-      current.map((milestone) =>
-        milestone.id === id ? { ...milestone, status: "Released" } : milestone,
-      ),
-    );
-  };
+  useEffect(() => {
+    const loadSquads = async () => {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("squads")
+        .select("name, slug, invite_code, created_at")
+        .order("created_at", { ascending: false });
+      setSquadsError(error?.message ?? "");
+      setSquads(data ?? []);
+      setLoadingSquads(false);
+    };
+    void loadSquads();
+  }, []);
 
   const createSquad = async () => {
     setCreating(true);
@@ -84,6 +78,7 @@ export default function DashboardPage() {
       setCreateError(error.message);
     } else {
       setInviteCode(code);
+      setSquads((current) => [{ name: squadName.trim(), invite_code: code, slug }, ...current]);
     }
 
     setCreating(false);
@@ -107,7 +102,7 @@ export default function DashboardPage() {
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">Workspace</p>
             <h1 className="text-3xl font-semibold tracking-[-0.04em]">Your build command center</h1>
-            <p className="mt-2 text-sm text-zinc-500">Track sprints, milestones and earnings in one place.</p>
+            <p className="mt-2 text-sm text-zinc-500">Track live squads and invite teammates in one place.</p>
           </div>
           <div className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
             {(["founder", "builder"] as const).map((item) => (
@@ -121,28 +116,20 @@ export default function DashboardPage() {
         {role === "founder" ? (
           <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_340px]">
             <section>
-              <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-semibold">Active sprints</h2><span className="text-xs text-zinc-500">1 active · 3 milestones</span></div>
-              <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 sm:p-6">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                  <div><div className="flex items-center gap-2"><h3 className="font-semibold">NullPointers · AI SaaS MVP</h3><BadgeCheck size={15} className="text-emerald-400" /></div><p className="mt-1 text-xs text-zinc-500">Started 8 Dec · 2 week sprint</p></div>
-                  <span className="mono rounded-full bg-emerald-500/10 px-3 py-1 text-xs text-emerald-400">In progress</span>
-                </div>
-                <div className="mt-7 space-y-4">
-                  {milestones.map((milestone) => (
-                    <div key={milestone.id} className="rounded-lg border border-[var(--border-subtle)] p-4">
-                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                        <div><div className="flex items-center gap-2"><span className="mono text-xs text-zinc-600">0{milestone.id}</span><h4 className="text-sm font-medium">{milestone.title}</h4></div><div className="mt-1 flex items-center gap-2 text-xs text-zinc-500"><span className="mono">{formatInr(milestone.amount)}</span><span>· {milestone.share}%</span></div></div>
-                        {milestone.status === "Released" ? (
-                          <span className="flex items-center gap-1.5 text-xs text-emerald-400"><Check size={14} /> Released</span>
-                        ) : (
-                          <button onClick={() => releaseMilestone(milestone.id)} className="rounded-md bg-[var(--accent-primary)] px-3 py-2 text-xs font-semibold">Approve &amp; Release {formatInr(milestone.amount)}</button>
-                        )}
-                      </div>
-                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div className={`h-full ${milestone.status === "Released" ? "bg-emerald-500" : milestone.status === "In Review" ? "bg-indigo-500" : "bg-zinc-700"}`} style={{ width: milestone.status === "Released" ? "100%" : milestone.status === "In Review" ? "68%" : "8%" }} /></div>
-                    </div>
-                  ))}
-                </div>
-              </article>
+              <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-semibold">Active squads</h2><span className="text-xs text-zinc-500">{squads.length} live</span></div>
+              {loadingSquads ? (
+                <div className="space-y-3">{[1, 2, 3].map((item) => <div key={item} className="h-28 animate-pulse rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]" />)}</div>
+              ) : squadsError ? (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-300">{squadsError}</div>
+              ) : squads.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-10 text-center"><Users className="mx-auto text-zinc-600" /><h3 className="mt-3 font-semibold">No squads yet</h3><p className="mt-1 text-xs text-zinc-500">Create the first squad to start a live sprint workspace.</p></div>
+              ) : (
+                <div className="space-y-3">{squads.map((squad) => (
+                  <a key={squad.slug} href={`/pods/${squad.slug}`} className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 hover:border-zinc-600">
+                    <div className="flex items-center justify-between"><div><div className="flex items-center gap-2"><h3 className="font-semibold">{squad.name}</h3><BadgeCheck size={15} className="text-zinc-500" /></div><p className="mt-1 font-mono text-xs text-zinc-500">{squad.invite_code}</p></div><span className="text-xs text-indigo-300">View squad →</span></div>
+                  </a>
+                ))}</div>
+              )}
             </section>
 
             <aside>
@@ -150,7 +137,7 @@ export default function DashboardPage() {
               <div className="space-y-3">
                 {squads.slice(0, 3).map((squad) => (
                   <a key={squad.slug} href={`/pods/${squad.slug}`} className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-zinc-600">
-                    <div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">{squad.name}</h3><p className="mt-1 text-xs text-zinc-500">{squad.duration} sprint</p></div><span className="mono text-xs text-emerald-400">{squad.synergy}/100</span></div>
+                    <div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold">{squad.name}</h3><p className="mt-1 font-mono text-xs text-zinc-500">{squad.invite_code}</p></div><span className="mono text-xs text-zinc-500">Live</span></div>
                   </a>
                 ))}
               </div>
@@ -164,14 +151,9 @@ export default function DashboardPage() {
         ) : (
           <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_340px]">
             <section>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  ["Escrow Locked", 45000, "text-amber-400"],
-                  ["Available", 32000, "text-indigo-400"],
-                  ["Total Paid", 186000, "text-emerald-400"],
-                ].map(([label, amount, color]) => (
-                  <div key={String(label)} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-5"><WalletCards size={16} className={String(color)} /><p className="mt-4 text-[11px] text-zinc-500">{String(label)}</p><div className="mono mt-1 text-lg font-semibold sm:text-xl">{formatInr(Number(amount))}</div></div>
-                ))}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5"><Users size={16} className="text-indigo-400" /><p className="mt-4 text-[11px] text-zinc-500">Live squads</p><div className="mono mt-1 text-xl font-semibold">{loadingSquads ? "—" : squads.length}</div></div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5"><WalletCards size={16} className="text-emerald-400" /><p className="mt-4 text-[11px] text-zinc-500">Invite codes</p><div className="mono mt-1 text-xl font-semibold">{loadingSquads ? "—" : squads.filter((squad) => squad.invite_code).length}</div></div>
               </div>
 
               <div className="mt-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 sm:p-6">
@@ -193,14 +175,10 @@ export default function DashboardPage() {
               </div>
 
               <div className="mt-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 sm:p-6">
-                <div className="mb-5 flex items-center justify-between"><h2 className="font-semibold">INR earnings ledger</h2><TrendingUp size={16} className="text-emerald-400" /></div>
-                {[
-                  ["AI SaaS MVP", "NullPointers", "Released", 45000],
-                  ["Fintech platform", "Shipyard", "Escrow", 30000],
-                  ["Commerce redesign", "PixelPushers", "Released", 38000],
-                ].map(([title, squad, status, amount]) => (
-                  <div key={String(title)} className="flex items-center justify-between border-t border-[var(--border-subtle)] py-4 first:border-t-0">
-                    <div><p className="text-sm">{String(title)}</p><p className="mt-1 text-xs text-zinc-600">{String(squad)}</p></div><div className="text-right"><div className="mono text-sm">{formatInr(Number(amount))}</div><p className={`mt-1 text-[10px] ${status === "Released" ? "text-emerald-400" : "text-amber-400"}`}>{String(status)}</p></div>
+                <div className="mb-5 flex items-center justify-between"><h2 className="font-semibold">Live squad activity</h2><TrendingUp size={16} className="text-emerald-400" /></div>
+                {loadingSquads ? <div className="h-24 animate-pulse rounded-lg bg-white/5" /> : squads.length === 0 ? <p className="text-sm text-zinc-500">No live squad activity yet.</p> : squads.map((squad) => (
+                  <div key={squad.slug} className="flex items-center justify-between border-t border-[var(--border-subtle)] py-4 first:border-t-0">
+                    <div><p className="text-sm">{squad.name}</p><p className="mt-1 font-mono text-xs text-zinc-600">{squad.invite_code}</p></div><p className="text-xs text-emerald-400">Live</p>
                   </div>
                 ))}
               </div>
