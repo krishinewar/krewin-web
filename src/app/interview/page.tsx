@@ -14,6 +14,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
+import { createClient } from "@/lib/supabase/client";
 
 type Step = "setup" | "live" | "result";
 type Mode = "solo" | "squad";
@@ -47,6 +48,10 @@ export default function InterviewPage() {
   const [language, setLanguage] = useState("TypeScript");
   const [code, setCode] = useState(starterCode.TypeScript);
   const [submitted, setSubmitted] = useState(false);
+  const [squadCode, setSquadCode] = useState("");
+  const [squadName, setSquadName] = useState("");
+  const [squadLookupError, setSquadLookupError] = useState("");
+  const [lookingUpSquad, setLookingUpSquad] = useState(false);
   const hardwareChecks = [
     { label: "Camera", ready: cameraReady, setReady: setCameraReady, Icon: Camera },
     { label: "Microphone", ready: micReady, setReady: setMicReady, Icon: Mic },
@@ -99,6 +104,29 @@ export default function InterviewPage() {
     setCode(starterCode[value]);
   };
 
+  const lookupSquad = async () => {
+    setLookingUpSquad(true);
+    setSquadLookupError("");
+    setSquadName("");
+
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("squads")
+      .select("name")
+      .eq("invite_code", squadCode.trim().toUpperCase())
+      .maybeSingle();
+
+    if (error) {
+      setSquadLookupError(error.message);
+    } else if (!data) {
+      setSquadLookupError("No squad found for that invite code.");
+    } else {
+      setSquadName(data.name);
+    }
+
+    setLookingUpSquad(false);
+  };
+
   return (
     <main className="min-h-screen bg-[var(--bg-root)]">
       <Navbar />
@@ -134,7 +162,23 @@ export default function InterviewPage() {
               </div>
 
               {mode === "squad" && (
-                <label className="mt-5 block text-xs text-zinc-400">Squad invite code<input defaultValue="KREW-8842" className="mt-2 w-full rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 py-3 font-mono text-sm uppercase outline-none focus:border-indigo-500" /></label>
+                <div className="mt-5">
+                  <label className="block text-xs text-zinc-400">Squad invite code
+                    <input
+                      value={squadCode}
+                      onChange={(event) => {
+                        setSquadCode(event.target.value);
+                        setSquadName("");
+                        setSquadLookupError("");
+                      }}
+                      placeholder="KREW-8842"
+                      className="mt-2 w-full rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 py-3 font-mono text-sm uppercase outline-none focus:border-indigo-500"
+                    />
+                  </label>
+                  <button onClick={lookupSquad} disabled={!/^KREW-\d{4}$/.test(squadCode.trim().toUpperCase()) || lookingUpSquad} className="mt-3 rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold disabled:opacity-40">{lookingUpSquad ? "Looking up..." : "Look up squad"}</button>
+                  {squadName && <p className="mt-3 text-xs text-emerald-400">Squad found: {squadName}</p>}
+                  {squadLookupError && <p className="mt-3 text-xs text-rose-400">{squadLookupError}</p>}
+                </div>
               )}
 
               <div className="mt-6 grid gap-5 sm:grid-cols-2">

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { squads } from "@/lib/data";
+import { createClient } from "@/lib/supabase/client";
 
 const formatInr = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -39,6 +40,8 @@ export default function DashboardPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [splits, setSplits] = useState([40, 35, 25]);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const splitTotal = useMemo(() => splits.reduce((total, split) => total + split, 0), [splits]);
 
@@ -50,9 +53,24 @@ export default function DashboardPage() {
     );
   };
 
-  const createSquad = () => {
+  const createSquad = async () => {
+    setCreating(true);
+    setCreateError("");
+
     const suffix = Math.floor(1000 + Math.random() * 9000);
-    setInviteCode(`KREW-${suffix}`);
+    const code = `KREW-${suffix}`;
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("squads")
+      .insert({ name: squadName.trim(), invite_code: code });
+
+    if (error) {
+      setCreateError(error.message);
+    } else {
+      setInviteCode(code);
+    }
+
+    setCreating(false);
   };
 
   const copyCode = async () => {
@@ -191,7 +209,8 @@ export default function DashboardPage() {
             {!inviteCode ? (
               <>
                 <label className="mt-6 block text-xs text-zinc-500">Squad name<input autoFocus value={squadName} onChange={(event) => setSquadName(event.target.value)} placeholder="e.g. ShipCrew" className="mt-2 w-full rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 py-3 text-sm outline-none focus:border-indigo-500" /></label>
-                <button onClick={createSquad} disabled={!squadName.trim()} className="mt-5 w-full rounded-lg bg-[var(--accent-primary)] py-3 text-sm font-semibold disabled:opacity-40">Generate invite code</button>
+                {createError && <p className="mt-4 rounded-lg bg-rose-500/10 p-3 text-xs text-rose-400">{createError}</p>}
+                <button onClick={createSquad} disabled={!squadName.trim() || creating} className="mt-5 w-full rounded-lg bg-[var(--accent-primary)] py-3 text-sm font-semibold disabled:opacity-40">{creating ? "Creating..." : "Generate invite code"}</button>
               </>
             ) : (
               <>
