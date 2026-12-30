@@ -24,6 +24,17 @@ const formatInr = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const createSquadSlug = (name: string, suffix: number) => {
+  const base = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  return `${base || "squad"}-${suffix}`;
+};
+
 type MilestoneState = "Pending" | "In Review" | "Released";
 
 const initialMilestones = [
@@ -59,10 +70,15 @@ export default function DashboardPage() {
 
     const suffix = Math.floor(1000 + Math.random() * 9000);
     const code = `KREW-${suffix}`;
+    const slug = createSquadSlug(squadName.trim(), suffix);
     const supabase = createClient();
     const { error } = await supabase
       .from("squads")
-      .insert({ name: squadName.trim(), invite_code: code });
+      .insert({
+        name: squadName.trim(),
+        invite_code: code,
+        slug,
+      });
 
     if (error) {
       setCreateError(error.message);
