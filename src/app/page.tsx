@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,6 +26,7 @@ const formatInr = (amount: number) =>
   }).format(amount);
 
 export default function Home() {
+  const router = useRouter();
   const [audience, setAudience] = useState<"founders" | "builders">("founders");
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const [search, setSearch] = useState("");
@@ -50,7 +52,8 @@ export default function Home() {
 
   const handleSearch = (event: React.FormEvent) => {
     event.preventDefault();
-    document.getElementById("featured")?.scrollIntoView({ behavior: "smooth" });
+    const query = search.trim();
+    router.push(query ? `/explore?q=${encodeURIComponent(query)}` : "/explore");
   };
 
   return (

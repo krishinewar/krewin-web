@@ -9,6 +9,9 @@ export type Squad = {
   duration: string;
   proof: string[];
   stack: string[];
+  availability: "Immediate" | "Full-Time Sprint" | "Part-Time";
+  completedSprints: number;
+  responseTime: string;
 };
 
 export type SoloBuilder = {
@@ -45,6 +48,9 @@ export const squads: Squad[] = [
     duration: "2 weeks",
     proof: ["SIH 2026 Finalist", "Shipped 4 SaaS products"],
     stack: ["Next.js", "Supabase", "OpenAI"],
+    availability: "Immediate",
+    completedSprints: 18,
+    responseTime: "< 15 mins",
   },
   {
     slug: "shipyard",
@@ -61,6 +67,9 @@ export const squads: Squad[] = [
     duration: "3 weeks",
     proof: ["YC Alumni", "12 live deployments"],
     stack: ["Node.js", "PostgreSQL", "AWS"],
+    availability: "Full-Time Sprint",
+    completedSprints: 14,
+    responseTime: "< 30 mins",
   },
   {
     slug: "pixelpushers",
@@ -77,6 +86,9 @@ export const squads: Squad[] = [
     duration: "2 weeks",
     proof: ["Smart India Hackathon", "Open-source maintainers"],
     stack: ["React", "Framer", "Figma"],
+    availability: "Part-Time",
+    completedSprints: 11,
+    responseTime: "< 20 mins",
   },
   {
     slug: "tensortribe",
@@ -93,6 +105,9 @@ export const squads: Squad[] = [
     duration: "3 weeks",
     proof: ["OpenAI hackathon winners", "18k GitHub stars"],
     stack: ["Python", "LangChain", "FastAPI"],
+    availability: "Immediate",
+    completedSprints: 22,
+    responseTime: "< 10 mins",
   },
   {
     slug: "cloudcrew",
@@ -109,6 +124,9 @@ export const squads: Squad[] = [
     duration: "2 weeks",
     proof: ["AWS Community Builder", "Zero-downtime migrations"],
     stack: ["Docker", "Kubernetes", "Terraform"],
+    availability: "Full-Time Sprint",
+    completedSprints: 9,
+    responseTime: "< 25 mins",
   },
   {
     slug: "buildmates",
@@ -125,6 +143,9 @@ export const squads: Squad[] = [
     duration: "3 weeks",
     proof: ["Devfolio finalists", "App Store launches"],
     stack: ["Flutter", "Firebase", "Supabase"],
+    availability: "Immediate",
+    completedSprints: 16,
+    responseTime: "< 15 mins",
   },
 ];
 
